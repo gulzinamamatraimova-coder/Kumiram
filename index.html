@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ASCII Portrait · 2027</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    html,body{width:100%;height:100%;overflow:hidden;background:#050507;color:#f5f2f4;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+    canvas{display:block;width:100%;height:100%}
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <script>
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+
+    const chars = " .·:-=+*#%@";
+    const img = new Image();
+    img.src = "photo.jpg";
+
+    const off = document.createElement("canvas");
+    const octx = off.getContext("2d");
+    let cells = [];
+    let cols = 130, rows = 130;
+
+    function buildGrid() {
+      const side = Math.min(img.width, img.height) * 0.72;
+      const sx = (img.width - side) * 0.5;
+      const sy = img.height * 0.08;
+
+      cols = 128;
+      rows = 128;
+      off.width = cols;
+      off.height = rows;
+      octx.filter = "contrast(1.65) brightness(1.05)";
+      octx.drawImage(img, sx, sy, side, side, 0, 0, cols, rows);
+      octx.filter = "none";
+
+      const data = octx.getImageData(0, 0, cols, rows).data;
+      cells = [];
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+          const i = (y * cols + x) * 4;
+          let lum = (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) / 255;
+          lum = Math.pow(lum, 0.85);
+          if (lum > 0.14) {
+            const idx = Math.min(chars.length - 1, Math.floor(lum * chars.length));
+            cells.push({ x, y, lum, ch: chars[idx] });
+          }
+        }
+      }
+    }
+
+    let t = 0;
+    function render() {
+      t += 0.01;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = canvas.width = Math.floor(innerWidth * dpr);
+      const h = canvas.height = Math.floor(innerHeight * dpr);
+      ctx.fillStyle = "#050507";
+      ctx.fillRect(0, 0, w, h);
+
+      if (cells.length) {
+        const baseCell = Math.min(w / cols, h / rows);
+        const zoom = 1.05 + (Math.sin(t * 0.6) * 0.5 + 0.5) * 0.65;
+        const step = baseCell * zoom;
+
+        const focusX = cols * 0.5;
+        const focusY = rows * 0.42;
+        const ox = w * 0.5 - focusX * step;
+        const oy = h * 0.5 - focusY * step;
+
+        const fontSize = Math.max(6, step * 1.15);
+        ctx.font = `${fontSize}px ui-monospace,Menlo,monospace`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        for (let i = 0; i < cells.length; i++) {
+          const c = cells[i];
+          const px = ox + c.x * step;
+          const py = oy + c.y * step;
+          if (px < -fontSize || px > w + fontSize || py < -fontSize || py > h + fontSize) continue;
+          const v = Math.round(120 + c.lum * 135);
+          ctx.fillStyle = `rgba(${v},${v},${Math.min(255, v + 6)},${Math.min(1, c.lum * 1.25)})`;
+          ctx.fillText(c.ch, px, py);
+        }
+      }
+      requestAnimationFrame(render);
+    }
+
+    img.onload = () => { buildGrid(); render(); };
+    render();
+  </script>
+</body>
+</html>
